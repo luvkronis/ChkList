@@ -6,19 +6,43 @@
   <title>ระบบเช็คชื่อเข้าเรียน</title>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <style>
-    body { font-family: sans-serif; background: #f4f6f9; margin: 0; padding: 20px; display: flex; justify-content: center; }
-    .card { background: white; padding: 24px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); width: 100%; max-width: 400px; }
-    h2 { margin-top: 0; text-align: center; color: #1a73e8; }
-    .profile { display: flex; align-items: center; gap: 12px; background: #f8f9fa; padding: 10px; border-radius: 8px; margin-bottom: 16px; }
-    .profile img { width: 45px; height: 45px; border-radius: 50%; }
-    .status-box { padding: 12px; border-radius: 8px; margin-bottom: 16px; font-size: 14px; text-align: center; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f0f2f5; margin: 0; padding: 16px; display: flex; justify-content: center; color: #1c1e21; }
+    .card { background: white; padding: 22px; border-radius: 14px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); width: 100%; max-width: 420px; }
+    h2 { margin: 0 0 16px 0; text-align: center; color: #1a73e8; font-size: 22px; }
+    
+    /* กล่องเงื่อนไขและกติกา */
+    .rules-box { background: #fff8e6; border: 1px solid #ffe58f; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; font-size: 13px; color: #594300; }
+    .rules-title { font-weight: bold; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; color: #874d00; }
+    .rules-box ul { margin: 0; padding-left: 18px; line-height: 1.5; }
+    .rules-box li { margin-bottom: 4px; }
+
+    /* กล่องสถานะ GPS */
+    .status-box { padding: 12px; border-radius: 8px; margin-bottom: 16px; font-size: 14px; text-align: center; line-height: 1.4; }
     .loading { background: #e8f0fe; color: #1967d2; }
     .success { background: #e6f4ea; color: #137333; }
     .error { background: #fce8e6; color: #c5221f; }
+    .refresh-link { display: inline-block; margin-top: 6px; font-size: 12px; color: #1a73e8; text-decoration: underline; cursor: pointer; background: none; border: none; padding: 0; width: auto; font-weight: normal; }
+
+    /* โปรไฟล์ LINE */
+    .profile { display: flex; align-items: center; gap: 12px; background: #f8f9fa; padding: 10px 12px; border-radius: 8px; margin-bottom: 16px; border: 1px solid #e9ecef; }
+    .profile img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
+
+    /* ฟอร์มกรอกข้อมูล */
     label { display: block; margin-bottom: 6px; font-weight: bold; font-size: 14px; }
-    input { width: 100%; padding: 10px; margin-bottom: 16px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; font-size: 16px; }
-    button { width: 100%; padding: 12px; background: #06c755; color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
-    button:disabled { background: #cccccc; cursor: not-allowed; }
+    .hint { font-size: 12px; color: #666; font-weight: normal; }
+    input { width: 100%; padding: 11px 12px; margin-bottom: 14px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size: 16px; transition: border-color 0.2s; }
+    input:focus { border-color: #1a73e8; outline: none; }
+    
+    /* ปุ่มกด */
+    button.primary-btn { width: 100%; padding: 13px; background: #06c755; color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 4px; }
+    button.primary-btn:disabled { background: #cccccc; cursor: not-allowed; }
+    button.secondary-btn { width: 100%; padding: 11px; background: #555; color: white; border: none; border-radius: 8px; font-size: 15px; cursor: pointer; margin-top: 12px; }
+    
+    /* หน้าใบเสร็จยืนยัน */
+    .receipt-card { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 10px; padding: 16px; text-align: left; font-size: 14px; line-height: 1.7; margin-top: 12px; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: bold; margin-bottom: 8px; }
+    .badge-new { background: #e6f4ea; color: #137333; }
+    .badge-update { background: #e8f0fe; color: #1967d2; }
     .hidden { display: none; }
   </style>
 </head>
@@ -26,45 +50,70 @@
 
 <div class="card">
   <h2>เช็คชื่อเข้าเรียน</h2>
+
+  <!-- กล่องแสดงเงื่อนไขการใช้งาน -->
+  <div class="rules-box">
+    <div class="rules-title">เงื่อนไขและข้อตกลงการเช็คชื่อ</div>
+    <ul>
+      <li><strong>จำกัดเวลาและสถานที่:</strong> ระบบเปิดรับเฉพาะช่วงเวลาที่อาจารย์กำหนด และต้องอยู่ในรัศมีห้องเรียนเท่านั้น (กรุณาเปิด GPS/Location)</li>
+      <li><strong>1 บัญชี LINE ต่อ 1 คน:</strong> ระบบยึดบัญชี LINE ที่กดส่งเป็นหลัก ห้ามเช็คชื่อแทนผู้อื่น</li>
+      <li><strong>แก้ไขข้อมูลได้:</strong> หากพิมพ์รหัสหรือชื่อผิด สามารถกดส่งใหม่ได้ทันที ข้อมูลล่าสุดจะเขียนทับรายการเดิมอัตโนมัติ</li>
+    </ul>
+  </div>
   
   <div id="statusBox" class="status-box loading">กำลังเชื่อมต่อ LINE และค้นหาพิกัด GPS...</div>
 
   <div id="formSection" class="hidden">
     <div class="profile">
-      <img id="linePic" src="" alt="Profile">
+      <img id="linePic" src="https://via.placeholder.com/45" alt="Profile">
       <div>
-        <div style="font-size: 12px; color: #666;">บัญชี LINE</div>
+        <div style="font-size: 12px; color: #666;">บัญชี LINE ผู้เช็คชื่อ</div>
         <strong id="lineName">-</strong>
       </div>
     </div>
 
-    <label>รหัสนิสิต</label>
-    <input type="text" id="studentId" placeholder="เช่น 67010234" required>
+    <label>รหัสนิสิต <span class="hint" id="digitHint">(ตัวเลข 10 หลัก)</span></label>
+    <input type="text" id="studentId" inputmode="numeric" placeholder="เช่น 6035538931" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
 
-    <label>ชื่อ - นามสกุล</label>
+    <label>ชื่อ - นามสกุล <span class="hint">(ไม่ต้องมีคำนำหน้าหรือมีก็ได้)</span></label>
     <input type="text" id="fullName" placeholder="เช่น นายสมชาย ใจดี" required>
 
-    <button id="submitBtn" onclick="submitAttendance()">ยืนยันการเช็คชื่อ</button>
+    <button id="submitBtn" class="primary-btn" onclick="submitAttendance()">ยืนยันการเช็คชื่อ</button>
   </div>
 
   <div id="receiptSection" class="hidden" style="text-align: center;">
-    <div style="font-size: 48px; color: #06c755;">&#10004;</div>
-    <h3>บันทึกการเข้าเรียนสำเร็จ</h3>
-    <p id="receiptDetail" style="font-size: 14px; color: #444; line-height: 1.6;"></p>
-    <button onclick="liff.closeWindow()" style="background: #555; margin-top: 10px;">ปิดหน้าต่าง</button>
+    <div style="font-size: 46px; color: #06c755; line-height: 1;">&#10004;</div>
+    <h3 id="receiptTitle" style="margin: 8px 0;">บันทึกการเข้าเรียนสำเร็จ</h3>
+    <div id="receiptBadge"></div>
+    <div id="receiptDetail" class="receipt-card"></div>
+    <p style="font-size: 12px; color: #666; margin-top: 10px;">* สามารถแคปหน้าจอนี้ไว้เป็นหลักฐานการเข้าเรียนได้</p>
+    <button class="secondary-btn" onclick="liff.closeWindow()">ปิดหน้าต่าง</button>
   </div>
 </div>
 
 <script>
   // === ตั้งค่าตรงนี้ก่อนใช้งาน ===
   const LIFF_ID = "2013063503-ZJPBqJUS";
-  const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzEfrhecQPjeFyWZH62Zgt7Yi-Cp9x3sdGhB3Z4jXKCDZhLdGFR9GeEuMeVzrFWV9ZW/exec";
+  const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxwEzlfePLMpH7qJUczVNUI4Uz8Ef3w_l8U2QG-DQf7vA-115Rfx8-I_uQZR0D6b4gC/exec";
+  const REQUIRED_DIGITS = 10; 
   // ===========================
+
+  document.getElementById("studentId").maxLength = REQUIRED_DIGITS;
+  document.getElementById("digitHint").innerText = `(ตัวเลข ${REQUIRED_DIGITS} หลัก)`;
 
   let userProfile = {};
   let userLocation = {};
 
+  // โหลดข้อมูลเดิมที่เคยบันทึกไว้ในเครื่อง (ถ้ามี)
+  function loadSavedInfo() {
+    const savedId = localStorage.getItem("att_studentId");
+    const savedName = localStorage.getItem("att_fullName");
+    if (savedId) document.getElementById("studentId").value = savedId;
+    if (savedName) document.getElementById("fullName").value = savedName;
+  }
+
   async function init() {
+    loadSavedInfo();
     try {
       await liff.init({ liffId: LIFF_ID });
       if (!liff.isLoggedIn()) {
@@ -77,85 +126,24 @@
 
       getGPS();
     } catch (err) {
-      showStatus("ไม่สามารถเชื่อมต่อ LINE LIFF ได้: " + err.message, "error");
+      showStatus("ไม่สามารถเชื่อมต่อ LINE LIFF ได้: " + err.message, "error", false);
     }
   }
 
   function getGPS() {
+    showStatus("กำลังค้นหาพิกัด GPS ปัจจุบัน...", "loading", false);
     if (!navigator.geolocation) {
-      showStatus("เบราว์เซอร์ของคุณไม่รองรับการดึงพิกัด GPS", "error");
+      showStatus("เบราว์เซอร์ของคุณไม่รองรับการดึงพิกัด GPS", "error", false);
       return;
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        showStatus("พบตำแหน่ง GPS แล้ว กรุณากรอกข้อมูลเพื่อเช็คชื่อ", "success");
+        showStatus("ระบุตำแหน่ง GPS สำเร็จ กรุณาตรวจสอบข้อมูลและกดยืนยัน", "success", true);
         document.getElementById("formSection").classList.remove("hidden");
       },
       (err) => {
-        showStatus("กรุณาเปิดสิทธิ์เข้าถึงตำแหน่ง (Location / GPS) แล้วรีเฟรชหน้าเว็บ", "error");
+        showStatus("ไม่สามารถดึงพิกัดได้ กรุณาเปิดสิทธิ์เข้าถึงตำแหน่ง (Location / GPS)", "error", true);
       },
-      { enableHighAccuracy: true, timeout: 10000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
-  }
-
-  async function submitAttendance() {
-    const studentId = document.getElementById("studentId").value.trim();
-    const fullName = document.getElementById("fullName").value.trim();
-
-    if (!studentId || !fullName) {
-      alert("กรุณากรอกรหัสนิสิตและชื่อ-นามสกุลให้ครบถ้วน");
-      return;
-    }
-
-    const btn = document.getElementById("submitBtn");
-    btn.disabled = true;
-    btn.innerText = "กำลังบันทึกข้อมูล...";
-
-    const payload = {
-      studentId: studentId,
-      fullName: fullName,
-      lineName: userProfile.displayName,
-      userId: userProfile.userId,
-      lat: userLocation.lat,
-      lng: userLocation.lng
-    };
-
-    try {
-      const res = await fetch(GAS_WEB_APP_URL, {
-        method: "POST",
-        body: JSON.stringify(payload)
-      });
-      const result = await res.json();
-
-      if (result.success) {
-        document.getElementById("formSection").classList.add("hidden");
-        document.getElementById("statusBox").classList.add("hidden");
-        document.getElementById("receiptSection").classList.remove("hidden");
-        document.getElementById("receiptDetail").innerHTML = 
-          `<strong>รหัสนิสิต:</strong> ${studentId}<br>` +
-          `<strong>ชื่อ:</strong> ${fullName}<br>` +
-          `<strong>เวลา:</strong> ${result.timestamp}<br>` +
-          `<strong>ระยะห่างจากจุดเช็คชื่อ:</strong> ${result.distance} เมตร`;
-      } else {
-        showStatus(result.message, "error");
-        btn.disabled = false;
-        btn.innerText = "ยืนยันการเช็คชื่อ";
-      }
-    } catch (err) {
-      showStatus("เกิดข้อผิดพลาดในการส่งข้อมูล กรุณาลองใหม่", "error");
-      btn.disabled = false;
-      btn.innerText = "ยืนยันการเช็คชื่อ";
-    }
-  }
-
-  function showStatus(msg, type) {
-    const box = document.getElementById("statusBox");
-    box.innerText = msg;
-    box.className = "status-box " + type;
-  }
-
-  init();
-</script>
-</body>
-</html>
