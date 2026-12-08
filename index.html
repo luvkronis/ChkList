@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบเช็คชื่อเข้าเรียน</title>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    body { font-family: sans-serif; background: #f4f6f9; margin: 0; padding: 20px; display: flex; justify-content: center; }
+    .card { background: white; padding: 24px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); width: 100%; max-width: 400px; }
+    h2 { margin-top: 0; text-align: center; color: #1a73e8; }
+    .profile { display: flex; align-items: center; gap: 12px; background: #f8f9fa; padding: 10px; border-radius: 8px; margin-bottom: 16px; }
+    .profile img { width: 45px; height: 45px; border-radius: 50%; }
+    .status-box { padding: 12px; border-radius: 8px; margin-bottom: 16px; font-size: 14px; text-align: center; }
+    .loading { background: #e8f0fe; color: #1967d2; }
+    .success { background: #e6f4ea; color: #137333; }
+    .error { background: #fce8e6; color: #c5221f; }
+    label { display: block; margin-bottom: 6px; font-weight: bold; font-size: 14px; }
+    input { width: 100%; padding: 10px; margin-bottom: 16px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; font-size: 16px; }
+    button { width: 100%; padding: 12px; background: #06c755; color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
+    button:disabled { background: #cccccc; cursor: not-allowed; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h2>เช็คชื่อเข้าเรียน</h2>
+  
+  <div id="statusBox" class="status-box loading">กำลังเชื่อมต่อ LINE และค้นหาพิกัด GPS...</div>
+
+  <div id="formSection" class="hidden">
+    <div class="profile">
+      <img id="linePic" src="" alt="Profile">
+      <div>
+        <div style="font-size: 12px; color: #666;">บัญชี LINE</div>
+        <strong id="lineName">-</strong>
+      </div>
+    </div>
+
+    <label>รหัสนิสิต</label>
+    <input type="text" id="studentId" placeholder="เช่น 67010234" required>
+
+    <label>ชื่อ - นามสกุล</label>
+    <input type="text" id="fullName" placeholder="เช่น นายสมชาย ใจดี" required>
+
+    <button id="submitBtn" onclick="submitAttendance()">ยืนยันการเช็คชื่อ</button>
+  </div>
+
+  <div id="receiptSection" class="hidden" style="text-align: center;">
+    <div style="font-size: 48px; color: #06c755;">&#10004;</div>
+    <h3>บันทึกการเข้าเรียนสำเร็จ</h3>
+    <p id="receiptDetail" style="font-size: 14px; color: #444; line-height: 1.6;"></p>
+    <button onclick="liff.closeWindow()" style="background: #555; margin-top: 10px;">ปิดหน้าต่าง</button>
+  </div>
+</div>
+
+<script>
+  // === ตั้งค่าตรงนี้ก่อนใช้งาน ===
+  const LIFF_ID = "ใส่_LIFF_ID_ของคุณที่นี่";
+  const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzEfrhecQPjeFyWZH62Zgt7Yi-Cp9x3sdGhB3Z4jXKCDZhLdGFR9GeEuMeVzrFWV9ZW/exec";
+  // ===========================
+
+  let userProfile = {};
+  let userLocation = {};
+
+  async function init() {
+    try {
+      await liff.init({ liffId: LIFF_ID });
+      if (!liff.isLoggedIn()) {
+        liff.login();
+        return;
+      }
+      userProfile = await liff.getProfile();
+      document.getElementById("lineName").innerText = userProfile.displayName;
+      if (userProfile.pictureUrl) document.getElementById("linePic").src = userProfile.pictureUrl;
+
+      getGPS();
+    } catch (err) {
+      showStatus("ไม่สามารถเชื่อมต่อ LINE LIFF ได้: " + err.message, "error");
+    }
+  }
+
+  function getGPS() {
+    if (!navigator.geolocation) {
+      showStatus("เบราว์เซอร์ของคุณไม่รองรับการดึงพิกัด GPS", "error");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        showStatus("พบตำแหน่ง GPS แล้ว กรุณากรอกข้อมูลเพื่อเช็คชื่อ", "success");
+        document.getElementById("formSection").classList.remove("hidden");
+      },
+      (err) => {
+        showStatus("กรุณาเปิดสิทธิ์เข้าถึงตำแหน่ง (Location / GPS) แล้วรีเฟรชหน้าเว็บ", "error");
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
+
+  async function submitAttendance() {
+    const studentId = document.getElementById("studentId").value.trim();
+    const fullName = document.getElementById("fullName").value.trim();
+
+    if (!studentId || !fullName) {
+      alert("กรุณากรอกรหัสนิสิตและชื่อ-นามสกุลให้ครบถ้วน");
+      return;
+    }
+
+    const btn = document.getElementById("submitBtn");
+    btn.disabled = true;
+    btn.innerText = "กำลังบันทึกข้อมูล...";
+
+    const payload = {
+      studentId: studentId,
+      fullName: fullName,
+      lineName: userProfile.displayName,
+      userId: userProfile.userId,
+      lat: userLocation.lat,
+      lng: userLocation.lng
+    };
+
+    try {
+      const res = await fetch(GAS_WEB_APP_URL, {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      const result = await res.json();
+
+      if (result.success) {
+        document.getElementById("formSection").classList.add("hidden");
+        document.getElementById("statusBox").classList.add("hidden");
+        document.getElementById("receiptSection").classList.remove("hidden");
+        document.getElementById("receiptDetail").innerHTML = 
+          `<strong>รหัสนิสิต:</strong> ${studentId}<br>` +
+          `<strong>ชื่อ:</strong> ${fullName}<br>` +
+          `<strong>เวลา:</strong> ${result.timestamp}<br>` +
+          `<strong>ระยะห่างจากจุดเช็คชื่อ:</strong> ${result.distance} เมตร`;
+      } else {
+        showStatus(result.message, "error");
+        btn.disabled = false;
+        btn.innerText = "ยืนยันการเช็คชื่อ";
+      }
+    } catch (err) {
+      showStatus("เกิดข้อผิดพลาดในการส่งข้อมูล กรุณาลองใหม่", "error");
+      btn.disabled = false;
+      btn.innerText = "ยืนยันการเช็คชื่อ";
+    }
+  }
+
+  function showStatus(msg, type) {
+    const box = document.getElementById("statusBox");
+    box.innerText = msg;
+    box.className = "status-box " + type;
+  }
+
+  init();
+</script>
+</body>
+</html>
